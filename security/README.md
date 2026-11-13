@@ -102,3 +102,92 @@ Notes on the trust level:
    limits the number of parts in a multipart body; the INI is added by the patch.
 4. Multipart part headers: only `Content-Disposition` / `Content-Type` are kept,
    duplicates are ignored (removes an OOM amplification vector).
+
+## ImageMagick policy: CERT bulletin 2026-11-13 (kb.cert.org/vuls/id/580079)
+
+CERT advisory (opennet.ru/66679): two old vulnerabilities in the default
+configuration of ImageMagick, exploitable by a file that is processed through
+ImageMagick - an SVG referencing a resource with the `MSL:` protocol (MSL
+scripts can write files), or PostScript content disguised as JPEG/PNG that is
+rendered by the external Ghostscript interpreter (whose `-dSAFER` does not
+protect `/tmp`, and which additionally had a `-dSAFER` bypass published in
+October 2026). Confirmed in Ruby on Rails, WordPress, MediaWiki, ownCloud
+Classic, Redmine and AI image tools.
+
+The image ships ImageMagick 6.8.9.9-5+deb8u12 (the last jessie-security
+update); its configuration directory is versioned: `/etc/ImageMagick-6/`
+(not `/etc/ImageMagick` as in the advisory).
+
+`security/policy.xml` (installed by the Dockerfile on top of the stock
+conffile) is the stock file plus a CERT block:
+
+- the stock part (unchanged) already disables the ImageTragick (2016) coders
+  `EPHEMERAL, URL, HTTPS, MVG, MSL, TEXT, SHOW, WIN, PLT` (Debian patch 0076)
+  and indirect `@*` filenames, and sets the cache shared-secret. The MSL line
+  of the CERT block is therefore already covered and not duplicated;
+- the CERT part adds:
+  - the delegate block - no Ghostscript (or similar) external rendering:
+    `delegate rights="none" pattern="gs"` plus the format tokens
+    `ps*`, `eps*`, `pdf*`, `xps*`, `pcl*`, `svg*`. In 6.8.9 the delegate
+    policy is checked in two places: `ExternalDelegateCommand()` matches
+    the program name right before exec, and `InvokeDelegate()` matches the
+    decode/encode format names. The Debian build
+    calls `gs` as an external command (no libgs linked into libMagickCore),
+    so the `gs` line gates every PS/EPS/PDF rendering path; which of the two
+    checks is actually on the code path of the dangerous formats is explained
+    in the site-policy note below;
+  - `coder rights="none" pattern="{PS,PS2,PS3,EPS,EPS2,EPS3,EPI,EPSF,EPSI,EPT,
+    EPT2,EPT3,PDF,AI,EPDF,PDFA,POCKETMOD,XPS,PCL}"` - `ReadImage()`/
+    `WriteImage()` (in 6.8.x these live in `constitute.c`) check the coder
+    policy against the content-detected format before any coder runs, so the
+    PS/PDF/AI/XPS/PCL family cannot be opened or written, disguised or not.
+    The brace list is supported by the 6.8.x glob matcher (`GlobExpression()`
+    handles `{a,b,c}`);
+- and, beyond the CERT recommendation, per site policy (the "Site policy"
+  comment in the file):
+  - delegate binaries `gxps`, `pcl6`, `rsvg-convert`, `inkscape` - the
+    program names /etc/ImageMagick-6/delegates.xml (jessie) actually uses
+    for the xps:*, pcl:*, svg and svg:decode entries. This is the operative
+    delegate check in 6.8.9: the ps/pdf/svg/xps/pcl coders look up their
+    delegate with `GetDelegateInfo()` (a plain lookup, no policy check) and
+    call `ExternalDelegateCommand()` directly, so of the two delegate checks
+    only the program-name one is on their code path;
+  - uppercase format names as delegate patterns (`{PS,PS2,PS3,EPS,EPS2,EPS3,
+    EPI,EPSF,EPSI,EPT,EPT2,EPT3,PDF,AI,XPS,PCL}` and `{SVG,SVGZ,MSVG}`) -
+    insurance: in 6.8.9 the format-name delegate check (`InvokeDelegate()`)
+    is not on the code path of these formats (they have built-in coders;
+    `InvokeDelegate()` with the format name only runs for delegate-only
+    formats, mpeg/dng and the display tools). The policy matcher is
+    case-sensitive (policy.c passes case_insensitive=MagickFalse to
+    GlobExpression), so the uppercase patterns are distinct from the
+    lowercase ones above, and this layout changes in ImageMagick 7;
+  - `coder rights="none" pattern="{SVG,SVGZ,MSVG}"` - no SVG processing at
+    all. SVG, SVGZ (zip-compressed SVG) and MSVG (the built-in mini-SVG
+    parser, "ImageMagick's own SVG internal renderer") are three separate
+    format names registered in coders/svg.c; a bare `SVG` pattern matches
+    neither `SVGZ` nor `MSVG` (case-sensitive glob, no wildcards), so each
+    name must be listed. The advisory does not ask to block SVG itself;
+    it is blocked as an extra precaution for image-upload handling.
+
+Effect by design: applications in the container can no longer convert
+PostScript/PDF family images through imagick (neither read nor write), and
+SVG is no longer processable under any of its format names (SVG, SVGZ,
+MSVG; site policy, see above). Web formats (jpeg/png/webp/gif) are
+unaffected; pngquant/jpegoptim/optipng are invoked directly by the
+applications and do not go through the ImageMagick
+policy.
+
+Verified 2026-11-13: the final file was exercised live against ImageMagick
+7.1.2 - with it, `identify` of a PDF, a PS file and an SVG fails with "not
+authorized by the security policy" while PNG handling and the png->webp
+delegate work. The 6.8.9 enforcement points were verified in the 6.8.9.9
+source: the ReadImage/WriteImage coder gate (constitute.c, case-sensitive
+match against the detected format name), the ExternalDelegateCommand
+program-name gate (delegate.c), the InvokeDelegate format-name gate and its
+callers (only delegate-only formats, mpeg/dng, display), the case-sensitive
+policy matcher (policy.c passes case_insensitive=MagickFalse to
+GlobExpression), and the separate SVG/SVGZ/MSVG format registrations
+(coders/svg.c). Note: `xmllint
+--valid` flags a pre-existing glitch in the stock file itself - the internal
+DTD does not enumerate the `cache` domain of the stock shared-secret line;
+ImageMagick does not validate against that DTD, and the line is stock.

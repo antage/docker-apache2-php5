@@ -1,0 +1,107 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE policymap [
+<!ELEMENT policymap (policy)+>
+<!ELEMENT policy (#PCDATA)>
+<!ATTLIST policy domain (delegate|coder|filter|path|resource) #IMPLIED>
+<!ATTLIST policy name CDATA #IMPLIED>
+<!ATTLIST policy rights CDATA #IMPLIED>
+<!ATTLIST policy pattern CDATA #IMPLIED>
+<!ATTLIST policy value CDATA #IMPLIED>
+]>
+<!--
+  Configure ImageMagick policies.
+
+  Domains include system, delegate, coder, filter, path, or resource.
+
+  Rights include none, read, write, and execute.  Use | to combine them,
+  for example: "read | write" to permit read from, or write to, a path.
+
+  Use a glob expression as a pattern.
+
+  Suppose we do not want users to process MPEG video images:
+
+    <policy domain="delegate" rights="none" pattern="mpeg:decode" />
+
+  Here we do not want users reading images from HTTP:
+
+    <policy domain="coder" rights="none" pattern="HTTP" />
+
+  Lets prevent users from executing any image filters:
+
+    <policy domain="filter" rights="none" pattern="*" />
+
+  The /repository file system is restricted to read only.  We use a glob
+  expression to match all paths that start with /repository:
+  
+    <policy domain="path" rights="read" pattern="/repository/*" />
+
+  Any large image is cached to disk rather than memory:
+
+    <policy domain="resource" name="area" value="1GB"/>
+
+  Define arguments for the memory, map, area, and disk resources with
+  SI prefixes (.e.g 100MB).  In addition, resource policies are maximums for
+  each instance of ImageMagick (e.g. policy memory limit 1GB, -limit 2GB
+  exceeds policy maximum so memory limit is 1GB).
+-->
+<policymap>
+  <!-- <policy domain="resource" name="temporary-path" value="/tmp"/> -->
+  <!-- <policy domain="resource" name="memory" value="2GiB"/> -->
+  <!-- <policy domain="resource" name="map" value="4GiB"/> -->
+  <!-- <policy domain="resource" name="area" value="1GB"/> -->
+  <!-- <policy domain="resource" name="disk" value="16EB"/> -->
+  <!-- <policy domain="resource" name="file" value="768"/> -->
+  <!-- <policy domain="resource" name="thread" value="4"/> -->
+  <!-- <policy domain="resource" name="throttle" value="0"/> -->
+  <!-- <policy domain="resource" name="time" value="3600"/> -->
+  <!-- <policy domain="system" name="precision" value="6"/> -->
+  <policy domain="cache" name="shared-secret" value="passphrase"/>
+  <policy domain="coder" rights="none" pattern="EPHEMERAL" />
+  <policy domain="coder" rights="none" pattern="URL" />
+  <policy domain="coder" rights="none" pattern="HTTPS" />
+  <policy domain="coder" rights="none" pattern="MVG" />
+  <policy domain="coder" rights="none" pattern="MSL" />
+  <policy domain="coder" rights="none" pattern="TEXT" />
+  <policy domain="coder" rights="none" pattern="SHOW" />
+  <policy domain="coder" rights="none" pattern="WIN" />
+  <policy domain="coder" rights="none" pattern="PLT" />
+  <policy domain="path" rights="none" pattern="@*" />
+  <!--
+    CERT bulletin of 2026-11-13 (https://kb.cert.org/vuls/id/580079,
+    opennet.ru/66679): no Ghostscript delegate, no PostScript/PDF family
+    coders. The delegate block is twofold: the gs program name plus the
+    ps*/eps*/pdf*/xps*/pcl*/svg* format tokens (in 6.8.x the delegate
+    policy is matched against the program name in ExternalDelegateCommand()
+    and against the decode/encode format names in InvokeDelegate(); the
+    xps*/pcl* tokens additionally cover the gxps/pcl6 binaries that the
+    gs line does not reach). The advisory's third line (coder MSL) is
+    already covered by the stock patch 0076 rule above.
+  -->
+  <policy domain="delegate" rights="none" pattern="gs"/>
+  <policy domain="delegate" rights="none" pattern="ps*"/>
+  <policy domain="delegate" rights="none" pattern="eps*"/>
+  <policy domain="delegate" rights="none" pattern="pdf*"/>
+  <policy domain="delegate" rights="none" pattern="xps*"/>
+  <policy domain="delegate" rights="none" pattern="pcl*"/>
+  <policy domain="delegate" rights="none" pattern="svg*"/>
+  <policy domain="coder" rights="none" pattern="{PS,PS2,PS3,EPS,EPS2,EPS3,EPI,EPSF,EPSI,EPT,EPT2,EPT3,PDF,AI,EPDF,PDFA,POCKETMOD,XPS,PCL}"/>
+  <!-- Site policy (beyond the CERT list). -->
+  <!-- Delegate binaries from /etc/ImageMagick-6/delegates.xml (jessie):
+       xps:* -> gxps, pcl:* -> pcl6, svg -> rsvg-convert,
+       svg:decode -> inkscape. In 6.8.9 ExternalDelegateCommand() is the
+       operative delegate check: it matches the program name, case-sensitive. -->
+  <policy domain="delegate" rights="none" pattern="gxps"/>
+  <policy domain="delegate" rights="none" pattern="pcl6"/>
+  <policy domain="delegate" rights="none" pattern="rsvg-convert"/>
+  <policy domain="delegate" rights="none" pattern="inkscape"/>
+  <!-- Uppercase format names as delegate patterns. In 6.8.9 the delegate
+       rights of these formats are never checked by format name (the coders
+       call ExternalDelegateCommand directly), so these lines are insurance
+       for delegate-only formats and for a possible ImageMagick 7 upgrade. -->
+  <policy domain="delegate" rights="none" pattern="{PS,PS2,PS3,EPS,EPS2,EPS3,EPI,EPSF,EPSI,EPT,EPT2,EPT3,PDF,AI,XPS,PCL}"/>
+  <policy domain="delegate" rights="none" pattern="{SVG,SVGZ,MSVG}"/>
+  <!-- No SVG processing at all: SVG, SVGZ (zip-compressed SVG) and MSVG
+       (built-in mini-SVG parser) are separate format names in 6.8.9 and
+       need separate patterns. -->
+  <policy domain="coder" rights="none" pattern="{SVG,SVGZ,MSVG}"/>
+</policymap>

@@ -122,6 +122,10 @@ RUN set -eux; \
         git; \
     rm /var/www/html/index.html; \
     rmdir /var/www/html
+# ImageMagick policy: stock file + the CERT bulletin 2026-11-13 block
+# (kb.cert.org/vuls/id/580079, see security/README.md). The jessie config
+# directory is versioned: /etc/ImageMagick-6, not /etc/ImageMagick.
+COPY security/policy.xml /etc/ImageMagick-6/policy.xml
 # Rebuilt (patched) php5 debs, same version as the stock ones installed above.
 # Order matters for dpkg -i: php5-common first, then the packages that depend on it.
 # php5-json (dependency of php5-cli/mod) and the PECL extensions stay stock:
