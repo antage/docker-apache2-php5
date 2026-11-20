@@ -1,0 +1,4 @@
+# Local scratch tree used to generate and verify the security/ patches: the
+# unpacked php5 source, the intermediate trees, the downloaded tarballs and the
+# one-off patch generator. The trees are rebuilt by security/verify-patches.sh.
+.work/

@@ -1,0 +1,13 @@
+# php5 backports of php.net security batches, applied on top of the official
+# Debian jessie patch series in this order (order matters: the patches are
+# generated against the tree with the earlier ones applied).
+# See README.md in this directory for what each one is and why.
+CVE-2026-109618-109619-php56.patch
+CVE-2026-115560-session-upload-progress-php56.patch
+CVE-2026-126714-session-file-truncate-php56.patch
+CVE-2026-128064-mixed-case-tls-php56.patch
+CVE-2026-128090-phar-pubkey-php56.patch
+CVE-2026-129481-module-shutdown-bailout-php56.patch
+CVE-2026-129496-log-err-timezone-php56.patch
+CVE-2026-129506-soap-dtd-php56.patch
+CVE-2026-15353-soap-array-size-php56.patch

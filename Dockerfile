@@ -9,7 +9,8 @@
 
 # === builder: patched php5 debs from the official debian source ===
 # PHP 5.6 from the official debian source (php5 5.6.40+dfsg-0+deb8u12, Debian jessie)
-# + CVE-2026-109618/CVE-2026-109619 patches (see security/README.md).
+# + the security/*.patch backports of the 2026 php.net security batches, in
+# security/series order (see security/README.md).
 FROM debian:jessie AS build-php56
 ENV DEBIAN_FRONTEND=noninteractive
 RUN set -eux; \
@@ -36,7 +37,7 @@ RUN set -eux; \
         re2c systemtap-sdt-dev unixodbc-dev zlib1g-dev curl patch; \
     rm -rf /var/cache/apt/archives/* /var/lib/apt/lists/*; \
     apt-get clean; rm -rf /var/lib/apt/lists/*
-COPY security/CVE-2026-109618-109619-php56.patch /tmp/CVE-2026-109618-109619.patch
+COPY security/series security/*.patch /tmp/patches/
 RUN set -eux; \
     mkdir -p /src; cd /src; \
     curl -fsS -O http://archive.debian.org/debian-security/pool/updates/main/p/php5/php5_5.6.40+dfsg-0+deb8u12.dsc; \
@@ -48,9 +49,14 @@ RUN set -eux; \
     dpkg-source -x php5_5.6.40+dfsg-0+deb8u12.dsc; \
     cd php5-5.6.40+dfsg; \
     sed -i 's/PHP_EXTRA_VERSION=""/PHP_EXTRA_VERSION="-0+deb8u12+manageservers"/' configure.in; \
-    cp /tmp/CVE-2026-109618-109619.patch debian/patches/; \
-    echo "CVE-2026-109618-109619.patch" >> debian/patches/series; \
-    patch -p1 --forward < debian/patches/CVE-2026-109618-109619.patch; \
+    # security/series order: the CVE-2026-109618 patch is context for the
+    # later ones, and each patch is also appended to the debian series so
+    # dpkg-source/quilt see a consistent tree.
+    for p in $(grep -v '^#' /tmp/patches/series); do \
+        cp "/tmp/patches/$p" debian/patches/; \
+        echo "$p" >> debian/patches/series; \
+        patch -p1 --forward < "debian/patches/$p"; \
+    done; \
     if ! DEB_BUILD_OPTIONS=nocheck dpkg-buildpackage -d -us -uc -b -j"$(nproc)" > /src/build.log 2>&1; then \
         echo "=== dpkg-buildpackage failed, errors from /src/build.log: ==="; \
         grep -n -m5 -B10 -A20 -e "error:" -e "\*\*\*" /src/build.log | head -c 131072 || true; \

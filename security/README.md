@@ -1,5 +1,8 @@
 # Security port: CVE-2026-109618 / CVE-2026-109619 (RCE) to php5.6
 
+(batch 2026-10-21; the 2026-11-19 php.net batch is documented in the section of the
+same name further down, and all patches of both batches are listed in `series`)
+
 PHP 8.5.12 / 8.4.27 / 8.3.36 / 8.2.35 (2026-10-21) fix two critical unauthenticated RCEs.
 PHP <= 8.1 gets no upstream updates; the PHP security team published a minimal source
 backport branch for 7.4 (`PHP-7.4-CVE-2026-109618-109619`, commit `712e60f9ed`).
@@ -14,8 +17,13 @@ There is no official 5.6 backport - the 5.6 patch here is a manual port of the s
 
 ## Files
 
+- `series` - the php5 backports to apply, one per line, in apply order. Both the
+  Dockerfile and `verify-patches.sh` read this file.
 - `CVE-2026-109618-109619-php56.patch` - manual port to php5 5.6.40+dfsg-0+deb8u12
-  (Debian jessie), generated against the tree with the full 86-patch debian series applied.
+  (Debian jessie), generated against the tree with the official debian series applied
+  (79 patches on 86 series lines).
+- `verify-patches.sh` - replays the whole apply chain against the sha256-pinned
+  Debian jessie php5 source and checks the result; see "Verifying without a build".
 
 ## Deviations from the upstream backport (C89 build fixes)
 
@@ -61,15 +69,32 @@ C89):
 
 The multistage Dockerfile in this repo (`Dockerfile`, stage `build-php56`) does this
 automatically: the builder stage unpacks the source package with `dpkg-source -x`
-(applying the official debian series), appends the patches to `debian/patches/series`,
-applies them with `patch -p1 --forward`, and runs `dpkg-buildpackage -b`
-(nocheck, build-deps unchecked). If you build the debs out-of-tree instead:
+(applying the official debian series), then reads `security/series` and for every
+entry copies the patch into `debian/patches/`, appends its name to
+`debian/patches/series` (so quilt/dpkg-source see a consistent tree) and applies it
+with `patch -p1 --forward`. Order matters: the patches are generated against the tree
+with the earlier entries applied. Then it runs `dpkg-buildpackage -b`
+(nocheck, build-deps unchecked). Building the debs out-of-tree instead (php5 is
+format 3.0 quilt):
 
-php5 (jessie, format 3.0 quilt):
+    # from the unpacked source root, with this directory as security/
+    while read -r p; do
+        case "$p" in ''|'\#'*) continue ;; esac
+        cp "security/$p" debian/patches/
+        echo "$p" >> debian/patches/series
+        patch -p1 --forward < "debian/patches/$p"
+    done < security/series
 
-    cp CVE-2026-109618-109619-php56.patch debian/patches/
-    echo CVE-2026-109618-109619-php56.patch >> debian/patches/series # last series entry
-    patch -p1 --forward < debian/patches/CVE-2026-109618-109619-php56.patch
+## Verifying without a build
+
+    ./security/verify-patches.sh [workdir]      # CACHE=/dir/with/tarballs to reuse them
+
+It unpacks the same sha256-pinned jessie php5 source, applies the official debian
+series with `--fuzz=0`, then every patch of `series` with `--fuzz=0`, checks that no
+patch changes the brace balance of the file it edits, and finally greps the fixed code
+itself (one marker per patch) so a green run means every fix is really in the tree.
+Exit status 0 = all patches apply and all markers are present. Last full run:
+2026-11-20, 9 patches, 79 Debian patches at fuzz 0, 14 markers.
 
 ## Building against the archived jessie sources
 
@@ -103,7 +128,133 @@ Notes on the trust level:
 4. Multipart part headers: only `Content-Disposition` / `Content-Type` are kept,
    duplicates are ignored (removes an OOM amplification vector).
 
-## ImageMagick policy: CERT bulletin 2026-11-13 (kb.cert.org/vuls/id/580079)
+# Security port: the 2026-11-19 php.net batch to php5.6
+
+PHP 8.6.0 / 8.5.13 / 8.4.28 / 8.3.37 / 8.2.36 (2026-11-19) close a large batch of
+CVEs. Unlike the 2026-10-21 batch, no backport branch was published for the
+unsupported lines, so these are manual ports of the upstream security commits from
+the PHP-8.3 line (released as 8.3.37); the 8.4.28 variant is referenced where the
+5.6 port followed it. Each patch header names its upstream commit, GHSA id and the
+deviations of that patch; this section is the summary.
+
+## Ported (one CVE per patch, in `series` order)
+
+- `CVE-2026-115560-session-upload-progress-php56.patch` - GHSA-658j-r8rw-q6mx /
+  CVE-2026-115560: session.upload_progress lets the upload progress writer and the
+  session reader disagree about the serialization format (the writer picks up a
+  serializer / save path changed at runtime), which can end in an RCE. Ported as in
+  upstream: the compiled default becomes `session.upload_progress.enabled = 0`,
+  module globals get a safe value in GINIT, and a new
+  `SESSION_CHECK_UPLOAD_PROGRESS_STATE` guard refuses runtime changes of
+  `session.save_handler`, `session.serialize_handler`, `session.save_path` and
+  `session.name` while upload progress is on.
+- `CVE-2026-126714-session-file-truncate-php56.patch` - GHSA-fm2m-fjf5-v3cp /
+  CVE-2026-126714: `ps_write_files()` truncated the session file only when the new
+  data was shorter than the old data, so an interrupted write leaves the tail of the
+  previous session behind the new one - and that tail is unserialized by the next
+  request. Now always truncated first, with the error checked. This is the one that
+  matters most for this image: file sessions plus the `php` serializer is the default.
+- `CVE-2026-128064-mixed-case-tls-php56.patch` - GHSA-f6gg-rchx-xw8j /
+  CVE-2026-128064: the stream wrapper lookup is case-insensitive while
+  `php_url_parse()` keeps the case of the scheme, so `HTTPS://` (and `FTPS://`)
+  reached the plain wrapper with `use_ssl` computed from a byte compare of
+  `scheme[4]` - plaintext, with the Authorization header and the body in the clear.
+  Now compared with `strcasecmp()`.
+- `CVE-2026-128090-phar-pubkey-php56.patch` - GHSA-68fq-fh7h-f8gr /
+  CVE-2026-128090: the signature type is not covered by the signature, so an OpenSSL
+  signed phar can be downgraded to a keyless hash algorithm. `phar_verify_signature()`
+  now refuses a non-openssl signature as soon as the archive's `.pubkey` file exists.
+- `CVE-2026-129481-module-shutdown-bailout-php56.patch` - GHSA-g3vh-838c-65v7 /
+  CVE-2026-129481: a bailout longjmp out of a module's request_shutdown_func used to
+  skip the remaining modules (the whole loop sat in one `zend_try` without a
+  `zend_catch`) and the worker kept serving. Each module shutdown is now wrapped and
+  `_Exit(1)`s on bailout, as upstream does. The use-after-free itself (session
+  `started_filename`) is an 8.x-only field and is not in 5.6 - this is the hardening
+  half of the upstream commit.
+- `CVE-2026-129496-log-err-timezone-php56.patch` - GHSA-gr4f-wgx5-jpfv /
+  CVE-2026-129496: `php_log_err()` formatted its timestamp with a named timezone
+  unconditionally in non-ZTS builds, i.e. it resolved a timezone through the date
+  extension before that extension was usable. 5.6 is not actually vulnerable to the
+  8.x use-after-free (no persistent timezone object holds a `timelib_tzinfo *` into
+  the request scoped `DATEG(tzcache)`), so this is hardening only.
+- `CVE-2026-129506-soap-dtd-php56.patch` - GHSA-4646-p932-gw34 /
+  CVE-2026-129506: `cleanup_xml_node()` freed the DTD node while attribute-value
+  entity references could still point into its content. SOAP is compiled in
+  (`--enable-soap`); as in 8.x, this path runs on WSDL/schema documents, not on the
+  request packet.
+- `CVE-2026-15353-soap-array-size-php56.patch` - GHSA-q23r-hr55-xmpg /
+  CVE-2026-15353: an empty `SOAP-ENC:arraySize` made `calc_dimension_12()` return 0,
+  `get_position_12()` allocated no room for `dims` and the caller wrote `dims[0]`.
+  One line, same as upstream.
+
+## Deviations from upstream, in short
+
+The patch headers repeat these per patch; they are collected here because they are
+the reason the hunks do not look like upstream's:
+
+- 5.6 API substitutions: `php_error_docref(..., E_WARNING, ...) + return FAILURE`
+  instead of `zend_throw_error()`; `strcasecmp()` instead of
+  `zend_string_equals_literal_ci()`; `zend_bool` instead of `bool`; `TSRMLS_CC` on
+  the calls that do not take it in 8.x.
+- CVE-2026-115560 guards the four session INI entries that can actually cause a
+  serializer/save-path mismatch. Upstream also guards its
+  `OnUpdateSessionLong/String/Bool` handlers; 5.6 registers the shared Zend
+  `OnUpdateLong/String/Bool` for the remaining session entries, so covering them
+  would mean adding three session-specific handlers and rewiring ~20 INI entries.
+- CVE-2026-129496 uses `PG(modules_activated)` only. Upstream also requires
+  `EG(active)`, which is already cleared before `zend_deactivate_modules()`: ported
+  verbatim it would render every request-shutdown log line in GMT.
+- CVE-2026-129481 uses `_Exit(1)` (see the C89 note in the 2026-10-21 section).
+
+## Behaviour changes (by design)
+
+1. `session.upload_progress.enabled` now defaults to 0 (the compiled default; the
+   image's php.ini leaves the setting commented out, so it takes effect). Upload
+   progress bars stop working unless an application enables the setting explicitly.
+   The 2026-10-21 patch already short-circuited the tracking callback, so compared to
+   the current image nothing functional changes.
+2. `ini_set('session.save_handler'|'session.serialize_handler'|'session.save_path'|'session.name')`
+   at runtime is refused with an E_WARNING while `session.upload_progress.enabled`
+   is On. Before, it was allowed and is exactly the mismatch the CVE exploits.
+3. Session files are truncated before every write; a failing `ftruncate()` is now a
+   warning and the session is not saved, instead of a silent partial overwrite.
+4. `HTTPS://` / `FTPS://` (mixed case) now really use TLS. Anything that depended on
+   those URLs going to port 21/80 in plaintext breaks - that was the vulnerability.
+5. A phar whose `.pubkey` exists but whose signature is not openssl is rejected.
+6. A bailout during module request shutdown ends the worker (`_Exit(1)`); Apache
+   respawns it. Same trade-off as the OOM change of 2026-10-21.
+7. Error-log lines emitted before the modules are activated are stamped in UTC
+   instead of the configured timezone (they used to resolve a timezone through a
+   not-yet-usable date extension).
+
+## Not applicable to this image
+
+| CVE | area | why |
+|---|---|---|
+| CVE-2026-129289, -129291, -129292 | php-fpm | the image is Apache 2.4 prefork + mod_php, there is no php5-fpm |
+| CVE-2026-129538 | `sapi/cgi` path info | no php5-cgi in the image. Note: 5.6 `sapi/cgi/cgi_main.c` has the same unguarded `env_path_info + pilen - slen`, so this fix is needed the day anybody installs php5-cgi |
+| CVE-2026-127960 | folded request header DoS | 5.6 reads headers line by line into a fixed `HTTP_HEADER_BLOCK_SIZE` buffer and never concatenates folded values |
+| CVE-2026-129474 | Zend trampolines | 5.6 has no trampolines in `Zend/` |
+| CVE-2026-129182 | last fatal error backtrace | `EG(last_fatal_error_backtrace)` does not exist in 5.6 |
+| CVE-2026-129501 | `Dom\XMLDocument` | 8.4+ API, not in 5.6 |
+| CVE-2026-129438 | `Uri\Rfc3986` | 8.4+ API, not in 5.6 |
+| CVE-2026-48841 | bundled uriparser | 5.6 does not bundle uriparser |
+
+## Verified (2026-11-20)
+
+- `verify-patches.sh` run against the pinned jessie php5 source: all 9 patches of
+  `series` (1 from 2026-10-21 + 8 new) apply with `--fuzz=0` on top of the official
+  79-patch debian series, brace balance unchanged, all 14 fixed-code markers present.
+  Negative check: dropping a patch from `series` fails the run.
+- The C shape of the new constructs (nested `zend_try`/`zend_catch` around the module
+  shutdown loop, the `SESSION_CHECK_UPLOAD_PROGRESS_STATE` expansion in both TSRM
+  forms, the one-liners) compiles clean in isolation with
+  `gcc -std=gnu89 -pedantic-errors -Wall -Wextra`.
+- NOT verified: the actual compile and `dpkg-buildpackage` (no docker in the
+  environment where the patches were written) and runtime behaviour. The compile is
+  the step that can still bite: `docker build --target build-php56 .` is the check.
+
+# ImageMagick policy: CERT bulletin 2026-11-13 (kb.cert.org/vuls/id/580079)
 
 CERT advisory (opennet.ru/66679): two old vulnerabilities in the default
 configuration of ImageMagick, exploitable by a file that is processed through
