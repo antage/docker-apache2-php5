@@ -134,6 +134,30 @@ marker 'error_time_str = php_format_date("d-M-Y H:i:s e", 13, error_time, PG(mod
 marker '} else if (trav->type == XML_DTD_NODE) {' ext/soap/php_xml.c
 # CVE-2026-15353
 marker 'return i != 0 ? i : 1;' ext/soap/php_encoding.c
+# CVE-2026-128988 / -150185
+marker 'static zend_bool php_escape_shell_mb_has_syntax' ext/standard/exec.c
+marker 'php_mblen(NULL, 0);' ext/standard/exec.c 6
+# CVE-2026-150690
+marker '#define ZEND_ACCEL_HASH_INDIRECT ((zend_uintptr_t)1)' ext/opcache/zend_accelerator_hash.h
+marker 'zend_accel_hash_entry_data(bucket)' ext/opcache/ZendAccelerator.c 5
+# CVE-2026-150728
+marker 'php_session_valid_key(key) == FAILURE' ext/session/mod_files.c 2
+# CVE-2026-151055
+marker "Parsing Schema: recursive attribute 'ref' attribute '%s'" ext/soap/php_schema.c
+# CVE-2026-151056
+marker 'Parsing Schema: nesting level too deep' ext/soap/php_schema.c
+# CVE-2026-151070
+marker 'return is_gb18030_odd(c) ? 2 : 1;' ext/mysqlnd/mysqlnd_charset.c
+# CVE-2026-151083
+marker 'while (l && *p) {' ext/mysqlnd/mysqlnd_alloc.c
+marker 'SCRAMBLE_LENGTH - SCRAMBLE_LENGTH_323' ext/mysqlnd/mysqlnd_wireprotocol.c 3
+# CVE-2026-151113
+marker 'static int php_apache_request_interrupted(php_struct *ctx)' sapi/apache2handler/php_apache.h
+marker 'PHP_REQUEST_ERROR' sapi/apache2handler/sapi_apache2.c
+# CVE-2026-150630
+marker 'static int php_apache_resume_bailout(php_struct *ctx)' sapi/apache2handler/php_apache.h
+marker 'void **vm_stack_top;' sapi/apache2handler/sapi_apache2.c
+marker 'EG(argument_stack)->top' sapi/apache2handler/sapi_apache2.c 2
 
 echo
 echo "PASS: $(grep -cv '^#' "$SEC/series" | tr -d ' ') backport patches apply clean and all markers are present"

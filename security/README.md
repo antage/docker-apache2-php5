@@ -1,7 +1,8 @@
 # Security port: CVE-2026-109618 / CVE-2026-109619 (RCE) to php5.6
 
-(batch 2026-10-21; the 2026-11-19 php.net batch is documented in the section of the
-same name further down, and all patches of both batches are listed in `series`)
+(batch 2026-10-21; the 2026-11-19 and 2026-12-17 php.net batches are documented in
+the sections of the same name further down, and all patches of all three batches
+are listed in `series`)
 
 PHP 8.5.12 / 8.4.27 / 8.3.36 / 8.2.35 (2026-10-21) fix two critical unauthenticated RCEs.
 PHP <= 8.1 gets no upstream updates; the PHP security team published a minimal source
@@ -94,7 +95,7 @@ series with `--fuzz=0`, then every patch of `series` with `--fuzz=0`, checks tha
 patch changes the brace balance of the file it edits, and finally greps the fixed code
 itself (one marker per patch) so a green run means every fix is really in the tree.
 Exit status 0 = all patches apply and all markers are present. Last full run:
-2026-11-20, 9 patches, 79 Debian patches at fuzz 0, 14 markers.
+2026-12-18, 18 patches, 79 Debian patches at fuzz 0, 28 fixed-code checks.
 
 ## Building against the archived jessie sources
 
@@ -253,6 +254,102 @@ the reason the hunks do not look like upstream's:
 - NOT verified: the actual compile and `dpkg-buildpackage` (no docker in the
   environment where the patches were written) and runtime behaviour. The compile is
   the step that can still bite: `docker build --target build-php56 .` is the check.
+
+# Security port: the 2026-12-17 php.net batch to php5.6
+
+PHP 8.5.14 / 8.4.29 / 8.3.38 / 8.2.37 / 8.6.1 (2026-12-17) close 15 CVEs. As in
+the 2026-11-19 batch, there is no backport for the unsupported lines, so these are
+manual ports of the PHP-8.3 commits. 10 CVEs apply to this image and are shipped as
+9 patches (one patch closes both shell-escaping CVEs); each patch header names its
+upstream commit, GHSA id and the deviations of that port.
+
+## Ported (in `series` order)
+
+- `CVE-2026-128988-150185-shell-escaping-php56.patch` - GHSA-8w5p-3fr7-83xp /
+  CVE-2026-128988 plus GHSA-m3cg-vcm6-v2vc / CVE-2026-150185: a byte that a
+  byte-oriented shell reads as syntax was copied unchanged when the C library
+  reported it as part of a multibyte character. `escapeshellcmd()` and
+  `escapeshellarg()` now escape each byte of a character containing ASCII syntax,
+  insert `''` before a backslash that could be taken as a trail byte, split a digit
+  that can start a GB18030 character, and reset `php_mblen(NULL, 0)` between calls
+  (the ZTS state fix).
+- `CVE-2026-150690-opcache-shared-cache-php56.patch` - GHSA-846w-7xwm-8x7c /
+  CVE-2026-150690: OPcache shared hash entries were linked into the bucket chain
+  before all fields were ready, and an alias stored its pointer and indirect flag
+  separately, so an unlocked reader could see a half-updated entry. `data` is now a
+  tagged `zend_uintptr_t` published atomically with the hash slot; aliases resolve
+  through the whole chain. The image has OPcache enabled with the shared cache.
+- `CVE-2026-150728-session-id-validation-php56.patch` - GHSA-8mvj-9vcm-2r68 /
+  CVE-2026-150728: the files session handler built its path from an unvalidated ID
+  before strict-mode validation, leaking path existence. Validation now runs first.
+- `CVE-2026-151055-soap-selfref-attribute-php56.patch` - GHSA-m3cq-rxj5-32q9 /
+  CVE-2026-151055: a schema attribute whose `ref` points at itself recursed without
+  a guard. A pointer-keyed in-progress set now raises an E_ERROR on cycles.
+- `CVE-2026-151056-soap-schema-group-depth-php56.patch` - GHSA-2j6r-mvv5-p6pf /
+  CVE-2026-151056: schema `group` / `attributeGroup` fixups recursed without a
+  limit. The same in-progress set plus a 2048-deep `fixupDepth` guard stops both
+  cycles and long chains. SOAP is compiled in (`--enable-soap`).
+- `CVE-2026-151070-mysqlnd-gb18030-php56.patch` - GHSA-2pc2-jj6q-5rph /
+  CVE-2026-151070: `mysqlnd` escaping returned a wrong length for a lone GB18030
+  lead byte, so the backslash added before a following quote became part of a
+  multibyte character and the quote reached the server unescaped (SQL injection).
+- `CVE-2026-151083-mysqlnd-packet-overread-php56.patch` - GHSA-588p-2r25-9crr /
+  CVE-2026-151083: truncated greeting and column-definition packets were parsed
+  past their end. Length checks and `premature_end` handling are now in place.
+- `CVE-2026-151113-apache-errordocument-reentry-php56.patch` -
+  GHSA-6mvj-rw88-vq2q / CVE-2026-151113: an Apache ErrorDocument or body error
+  could re-enter mod_php while a request was still active. The active request is
+  tracked separately from `SG(server_context)`; nested requests run as includes
+  only when they really descend from it, otherwise they are deferred until after
+  PHP shutdown via three output filters. Output, headers and flush calls from an
+  interrupted request are discarded.
+- `CVE-2026-150630-apache-include-bailout-php56.patch` -
+  GHSA-q3c8-9r63-7m6r / CVE-2026-150630: a fatal error raised inside a nested
+  Apache request callback could be swallowed and leave the including script with
+  an inconsistent VM stack. The bailout is stored and resumed at the next SAPI
+  callback; `EG(argument_stack)->top` and `EG(current_execute_data)` are saved around the
+  include. This patch must stay after the previous Apache patch, as upstream.
+
+## Deviations from upstream, in short
+
+- PHP 8.3 uses `zend_string`, `zend_bool`/`bool`, `zend_atomic.h`, `php_mb_reset()`
+  and `zend_hash_index_add_ptr()`; 5.6 uses `char*`/`uint`, `int`, GCC `__atomic`
+  builtins (gcc 4.9 in jessie), `php_mblen(NULL, 0)` and a `zend_uintptr_t` stored
+  as a hash value. `TSRMLS_CC` is kept where 5.6 needs it.
+- Shell escaping: only the POSIX half of the upstream commit is ported. The Windows
+  code-page decoder has no counterpart in this Linux image.
+- OPcache: the JIT and file-cache callers added by the 8.x commit do not exist in
+  5.6. `zend_accel_hash_unlink()` is kept because 5.6 still calls it; upstream
+  removed it.
+- SOAP: upstream's `typeDepths` optimisation is not ported. Resolved groups may be
+  walked again, but the depth limit and cycle set still stop the crash.
+- Apache: `PHP_SCRIPT` is `"php5-script"`, the request struct has no
+  `ZEND_TLS`/C99 `bool`, and 5.6 has no `EG(vm_stack_top)` (its equivalent is `EG(argument_stack)->top`);
+  the `zend_try` macros need an explicit
+  `zend_catch`. The upstream `.phpt` Apache tests are not ported (the image does
+  not ship the upstream Apache test runner).
+
+## Not applicable to this image
+
+| CVE | area | why |
+|---|---|---|
+| CVE-2026-150387 | php-fpm | no php5-fpm in this image |
+| CVE-2026-151112 | PDO_Firebird | no Firebird extension |
+| CVE-2026-150691 | JIT | 5.6 has no JIT |
+| CVE-2026-150739 | date DST rules | 5.6 has no cycle over timezone rules in the affected code |
+| CVE-2024-8928 | temporary files in CGI/FPM paths | no php5-cgi/php5-fpm; 5.6 has no hard timeout/OOM exits in those paths |
+
+## Verified (2026-12-18)
+
+- `verify-patches.sh` run against the pinned jessie php5 source: all 18 patches of
+  `series` apply with `--fuzz=0` on top of the official 79-patch debian series,
+  brace balance unchanged, all fixed-code markers present.
+- The C shape of the new constructs (atomic helpers, multibyte shell helpers,
+  schema fixup guards, Apache filters/bailout) compiles clean in isolation with
+  `gcc -std=gnu89 -pedantic-errors -Wall -Wextra`.
+- NOT verified: the actual compile and `dpkg-buildpackage` (no docker in the
+  environment where the patches were written). Run
+  `docker build --target build-php56 .` on the host before shipping.
 
 # ImageMagick policy: CERT bulletin 2026-11-13 (kb.cert.org/vuls/id/580079)
 

@@ -11,3 +11,12 @@ CVE-2026-129481-module-shutdown-bailout-php56.patch
 CVE-2026-129496-log-err-timezone-php56.patch
 CVE-2026-129506-soap-dtd-php56.patch
 CVE-2026-15353-soap-array-size-php56.patch
+CVE-2026-128988-150185-shell-escaping-php56.patch
+CVE-2026-150690-opcache-shared-cache-php56.patch
+CVE-2026-150728-session-id-validation-php56.patch
+CVE-2026-151055-soap-selfref-attribute-php56.patch
+CVE-2026-151056-soap-schema-group-depth-php56.patch
+CVE-2026-151070-mysqlnd-gb18030-php56.patch
+CVE-2026-151083-mysqlnd-packet-overread-php56.patch
+CVE-2026-151113-apache-errordocument-reentry-php56.patch
+CVE-2026-150630-apache-include-bailout-php56.patch
