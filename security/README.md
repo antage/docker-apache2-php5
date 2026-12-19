@@ -95,7 +95,7 @@ series with `--fuzz=0`, then every patch of `series` with `--fuzz=0`, checks tha
 patch changes the brace balance of the file it edits, and finally greps the fixed code
 itself (one marker per patch) so a green run means every fix is really in the tree.
 Exit status 0 = all patches apply and all markers are present. Last full run:
-2026-12-18, 18 patches, 79 Debian patches at fuzz 0, 28 fixed-code checks.
+2026-12-19, 18 patches, 79 Debian patches at fuzz 0, 30 fixed-code checks.
 
 ## Building against the archived jessie sources
 
@@ -319,8 +319,9 @@ upstream commit, GHSA id and the deviations of that port.
 - Shell escaping: only the POSIX half of the upstream commit is ported. The Windows
   code-page decoder has no counterpart in this Linux image.
 - OPcache: the JIT and file-cache callers added by the 8.x commit do not exist in
-  5.6. `zend_accel_hash_unlink()` is kept because 5.6 still calls it; upstream
-  removed it.
+  5.6. `zend_accel_hash_unlink()` has no callers and is removed, like upstream.
+  Unlike the first port, the bucket heads are stored in a `zend_uintptr_t` array
+  so the atomic helpers do not alias a pointer-to-pointer object.
 - SOAP: upstream's `typeDepths` optimisation is not ported. Resolved groups may be
   walked again, but the depth limit and cycle set still stop the crash.
 - Apache: `PHP_SCRIPT` is `"php5-script"`, the request struct has no

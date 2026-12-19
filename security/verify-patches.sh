@@ -139,6 +139,8 @@ marker 'static zend_bool php_escape_shell_mb_has_syntax' ext/standard/exec.c
 marker 'php_mblen(NULL, 0);' ext/standard/exec.c 6
 # CVE-2026-150690
 marker '#define ZEND_ACCEL_HASH_INDIRECT ((zend_uintptr_t)1)' ext/opcache/zend_accelerator_hash.h
+marker 'zend_uintptr_t             *hash_table;' ext/opcache/zend_accelerator_hash.h
+marker 'ZEND_ASSERT(data != NULL' ext/opcache/zend_accelerator_hash.c
 marker 'zend_accel_hash_entry_data(bucket)' ext/opcache/ZendAccelerator.c 5
 # CVE-2026-150728
 marker 'php_session_valid_key(key) == FAILURE' ext/session/mod_files.c 2
