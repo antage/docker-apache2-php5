@@ -95,7 +95,7 @@ series with `--fuzz=0`, then every patch of `series` with `--fuzz=0`, checks tha
 patch changes the brace balance of the file it edits, and finally greps the fixed code
 itself (one marker per patch) so a green run means every fix is really in the tree.
 Exit status 0 = all patches apply and all markers are present. Last full run:
-2026-12-19, 18 patches, 79 Debian patches at fuzz 0, 30 fixed-code checks.
+2026-12-19, 18 patches, 79 Debian patches at fuzz 0, 33 fixed-code checks.
 
 ## Building against the archived jessie sources
 

@@ -158,7 +158,10 @@ marker 'static int php_apache_request_interrupted(php_struct *ctx)' sapi/apache2
 marker 'PHP_REQUEST_ERROR' sapi/apache2handler/sapi_apache2.c
 # CVE-2026-150630
 marker 'static int php_apache_resume_bailout(php_struct *ctx)' sapi/apache2handler/php_apache.h
-marker 'void **vm_stack_top;' sapi/apache2handler/sapi_apache2.c
+marker 'if (EG(bailout))' sapi/apache2handler/php_apache.h
+marker 'ctx->bailout = 0;' sapi/apache2handler/sapi_apache2.c
+marker 'void **vm_stack_top = NULL;' sapi/apache2handler/sapi_apache2.c
+marker 'vm_stack_top = EG(argument_stack)->top;' sapi/apache2handler/sapi_apache2.c
 marker 'EG(argument_stack)->top' sapi/apache2handler/sapi_apache2.c 2
 
 echo
