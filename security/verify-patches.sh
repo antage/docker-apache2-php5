@@ -142,6 +142,7 @@ marker '#define ZEND_ACCEL_HASH_INDIRECT ((zend_uintptr_t)1)' ext/opcache/zend_a
 marker 'zend_uintptr_t             *hash_table;' ext/opcache/zend_accelerator_hash.h
 marker 'ZEND_ASSERT(data != NULL' ext/opcache/zend_accelerator_hash.c
 marker 'zend_accel_hash_entry_data(bucket)' ext/opcache/ZendAccelerator.c 5
+marker 'ZCG(include_path_key) = zend_shared_alloc(sizeof(zend_uintptr_t));' ext/opcache/ZendAccelerator.c 3
 # CVE-2026-150728
 marker 'php_session_valid_key(key) == FAILURE' ext/session/mod_files.c 2
 # CVE-2026-151055
